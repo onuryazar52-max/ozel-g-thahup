@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Küp Say</title>
+<meta name="claude:search" content="Küp Say, Türkçe bir hafıza ve sayma oyunu. Küpler kısa bir an görünür, oyuncu sayısını tuş takımıyla girer. Her seviyede küp artar; tek yanlışta oyun biter.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#123c4a;color:#fff;min-height:100vh;display:flex;justify-content:center;touch-action:manipulation}
+main{width:100%;max-width:420px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:12px}
+h1{font-size:2rem}
+#info{display:flex;justify-content:space-between;opacity:.8}
+svg{width:100%;aspect-ratio:1;background:#1b6e88;border-radius:16px}
+#msg{min-height:3em;font-size:1.1rem}
+#answer{font-size:2rem;min-height:1.3em;font-weight:700}
+#pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{font:700 1.3rem system-ui,sans-serif;padding:14px;border:0;border-radius:12px;background:#fff;color:#123c4a}
+button:disabled{opacity:.35}
+#start,#ok{background:#ffd84d}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>KÜP SAY</h1>
+<div id="info"><span id="level"></span><span id="best"></span></div>
+<svg id="board" viewBox="-200 -200 400 400" aria-label="Oyun alanı"></svg>
+<div id="msg">Küpleri kısa bir an göreceksin. Sayısını hatırla ve gir. Tek yanlış oyunu bitirir!</div>
+<div id="answer"></div>
+<div id="pad" hidden></div>
+<button id="start">▶ BAŞLA</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let level=1,count=0,typed='',timer,best=0;
+try{best=+localStorage.getItem('kupsay-best')||0}catch(e){}
+const stats=()=>{$('level').textContent='Seviye '+level;$('best').textContent='Rekor: '+best};
+
+const poly=(points,fill)=>`<polygon points="${points}" fill="${fill}"/>`;
+function cube(x,y,w){
+  const h=w/2,d=w*.75;
+  return poly(`${x},${y-d-h} ${x+w},${y-d} ${x},${y-d+h} ${x-w},${y-d}`,'#f8dc66')
+    +poly(`${x-w},${y-d} ${x},${y-d+h} ${x},${y+h} ${x-w},${y}`,'#8a6418')
+    +poly(`${x+w},${y-d} ${x},${y-d+h} ${x},${y+h} ${x+w},${y}`,'#e0aa3c');
+}
+
+function draw(show){
+  const n=level<4?3:level<8?4:level<13?5:level<20?6:7;
+  const step=180/n,cells=[];
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)cells.push([r,c]);
+  for(let i=cells.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cells[i],cells[j]]=[cells[j],cells[i]]}
+  const at=(r,c)=>[(c-r)*step,(c+r-n+1)*step/2+10];
+  const e=n*step;
+  let s=poly(`0,${-e/2+10} ${e},10 0,${e/2+10} ${-e},10`,'#c4513f');
+  if(show)cells.slice(0,count).sort((a,b)=>a[0]+a[1]-b[0]-b[1]).forEach(([r,c])=>s+=cube(...at(r,c),step*.68));
+  $('board').innerHTML=s;
+}
+
+function round(){
+  const max=(level<4?3:level<8?4:level<13?5:level<20?6:7)**2;
+  // Küp sayısı seviyeyle artar, her turda biraz değişir
+  count=Math.min(max,level+2+Math.floor(Math.random()*3));
+  typed='';$('answer').textContent='';
+  $('start').hidden=true;$('pad').hidden=true;
+  stats();$('msg').textContent='Hazır ol...';draw(false);
+  timer=setTimeout(()=>{
+    draw(true);$('msg').textContent='Bak!';
+    timer=setTimeout(()=>{draw(false);$('msg').textContent='Kaç küp gördün?';$('pad').hidden=false},1300);
+  },800);
+}
+
+function submit(){
+  if(!typed)return;
+  $('pad').hidden=true;draw(true);
+  const b=$('start');b.hidden=false;
+  if(+typed===count){
+    if(level>best){best=level;try{localStorage.setItem('kupsay-best',best)}catch(e){}}
+    $('msg').textContent='Doğru! '+count+' küp.';b.textContent='Sonraki seviye';level++;
+  }else{
+    $('msg').textContent='Yanlış. Doğru cevap '+count+' idi. Seviye '+level+"'de bitti.";
+    b.textContent='Tekrar oyna';level=1;
+  }
+  const s=$('level');stats();if(b.textContent==='Tekrar oyna')s.textContent='Oyun bitti';
+}
+
+['1','2','3','4','5','6','7','8','9','Sil','0','Gönder'].forEach(k=>{
+  const b=document.createElement('button');b.textContent=k;if(k==='Gönder')b.id='ok';
+  b.onclick=()=>{
+    if(k==='Gönder')return submit();
+    typed=k==='Sil'?typed.slice(0,-1):(typed+k).slice(0,2);
+    $('answer').textContent=typed;
+  };
+  $('pad').appendChild(b);
+});
+$('start').onclick=round;
+
+function boot(d){if(d&&d.level){level=d.level;$('start').textContent='Devam et'}stats();draw(false)}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({level}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+</script></body></html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>İz Sür</title>
+<meta name="claude:search" content="İz Sür, Türkçe bir hafıza oyunu. Petek tahtada bir yol kısa süre yanar, oyuncu aynı yolu parmağıyla sırayla çizer. Her seviyede yol uzar; tek yanlışta oyun biter.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#123c4a;color:#fff;min-height:100vh;display:flex;justify-content:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+main{width:100%;max-width:420px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:14px}
+h1{font-size:2rem}
+#info{display:flex;justify-content:space-between;opacity:.8}
+svg{width:100%;aspect-ratio:1;background:#1b6e88;border-radius:16px;touch-action:none}
+circle{fill:#d7eef2;stroke:#8fbcc6;stroke-width:6}
+circle.on{fill:#ff8a5c;stroke:#c4513f}
+circle.ok{fill:#9be36d;stroke:#4f9a2c}
+circle.bad{fill:#e5383b;stroke:#8f1d1f}
+polyline{fill:none;stroke-width:12;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#msg{min-height:3em;font-size:1.1rem}
+button{font:700 1.3rem system-ui,sans-serif;padding:14px;border:0;border-radius:12px;background:#ffd84d;color:#123c4a}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>İZ SÜR</h1>
+<div id="info"><span id="level"></span><span id="best"></span></div>
+<svg id="board" viewBox="-200 -200 400 400" aria-label="Oyun alanı"></svg>
+<div id="msg">Yol kısa bir an yanacak. Aynı yolu, aynı yönden, parmağınla çiz. Tek yanlış oyunu bitirir!</div>
+<button id="start">▶ BAŞLA</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+let level=1,best=0,path=[],step=0,playing=false,timers=[];
+try{best=+localStorage.getItem('izsur-best')||0}catch(e){}
+const stats=()=>{$('level').textContent='Seviye '+level;$('best').textContent='Rekor: '+best};
+
+// 19 delikli altıgen petek
+const cells=[];
+for(let q=-2;q<=2;q++)for(let r=-2;r<=2;r++)if(Math.abs(q+r)<=2)
+  cells.push({q,r,x:q*66,y:(r+q/2)*76});
+const near=(a,b)=>Math.max(Math.abs(a.q-b.q),Math.abs(a.r-b.r),Math.abs(a.q+a.r-b.q-b.r))===1;
+
+function el(tag,attrs){
+  const e=document.createElementNS(NS,tag);
+  for(const k in attrs)e.setAttribute(k,attrs[k]);
+  $('board').appendChild(e);return e;
+}
+const line=el('polyline',{});
+cells.forEach(c=>c.el=el('circle',{cx:c.x,cy:c.y,r:29}));
+$('board').appendChild(line);
+
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function makePath(len){
+  for(;;){
+    const p=[pick(cells)];
+    while(p.length<len){
+      const next=cells.filter(c=>!p.includes(c)&&near(c,p[p.length-1]));
+      if(!next.length)break;
+      p.push(pick(next));
+    }
+    if(p.length===len)return p;
+  }
+}
+
+function paint(list,cls,color){
+  cells.forEach(c=>c.el.setAttribute('class',list.includes(c)?cls:''));
+  line.setAttribute('points',list.map(c=>c.x+','+c.y).join(' '));
+  line.setAttribute('stroke',color||'none');
+}
+const later=(fn,ms)=>timers.push(setTimeout(fn,ms));
+
+function round(){
+  timers.forEach(clearTimeout);timers=[];
+  // Yol her seviyede bir delik uzar (en fazla 15)
+  path=makePath(Math.min(15,level+3));
+  step=0;playing=false;
+  $('start').hidden=true;stats();paint([]);$('msg').textContent='Hazır ol...';
+  const draw=250;
+  path.forEach((_,i)=>later(()=>{paint(path.slice(0,i+1),'on','#ff8a5c');$('msg').textContent='Bak!'},700+i*draw));
+  later(()=>{paint([]);playing=true;$('msg').textContent='Şimdi sen çiz! ('+path.length+' delik)'},700+path.length*draw+800);
+}
+
+function finish(won,wrong){
+  playing=false;
+  const b=$('start');b.hidden=false;
+  if(won){
+    paint(path,'ok','#9be36d');
+    if(level>best){best=level;try{localStorage.setItem('izsur-best',best)}catch(e){}}
+    $('msg').textContent='Doğru!';b.textContent='Sonraki seviye';level++;stats();
+  }else{
+    paint(path,'on','#ff8a5c');wrong.el.setAttribute('class','bad');
+    stats();$('level').textContent='Oyun bitti';
+    $('msg').textContent='Yanlış! Doğru yol bu. Seviye '+level+"'de bitti.";
+    b.textContent='Tekrar oyna';level=1;
+  }
+}
+
+function touch(ev){
+  if(!playing)return;
+  const m=$('board').getScreenCTM().inverse();
+  const x=m.a*ev.clientX+m.c*ev.clientY+m.e,y=m.b*ev.clientX+m.d*ev.clientY+m.f;
+  const c=cells.find(c=>Math.hypot(c.x-x,c.y-y)<28);
+  if(!c||path.slice(0,step).includes(c))return;
+  if(c!==path[step])return finish(false,c);
+  step++;paint(path.slice(0,step),'on','#ff8a5c');
+  if(step===path.length)finish(true);
+}
+const board=$('board');
+board.addEventListener('pointerdown',ev=>{board.setPointerCapture(ev.pointerId);touch(ev)});
+board.addEventListener('pointermove',ev=>{if(ev.buttons)touch(ev)});
+$('start').onclick=round;
+
+function boot(d){if(d&&d.level){level=d.level;$('start').textContent='Devam et'}stats()}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({level}));
+hot?.ready?hot.ready(boot):boot(hot?.data);
+</script></body></html>
